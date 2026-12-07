@@ -54,8 +54,9 @@ function getFacebookAccount(key) {
     throw new Error(`Unknown account "${key}". Configured accounts: ${ACCOUNT_KEYS.join(', ')}.`);
   }
   const upper = key.toUpperCase();
-  const accessToken = process.env[`FACEBOOK_${upper}_TOKEN`];
-  const pageId      = process.env[`FACEBOOK_${upper}_PAGE_ID`];
+  // FACEBOOK_{KEY}_* is this server's own name; {KEY}_FB_PAGE_* is what the .env files hold (2026-12-07)
+  const accessToken = process.env[`FACEBOOK_${upper}_TOKEN`] || process.env[`${upper}_FB_PAGE_TOKEN`];
+  const pageId      = process.env[`FACEBOOK_${upper}_PAGE_ID`] || process.env[`${upper}_FB_PAGE_ID`];
   if (!accessToken || !pageId) {
     throw new Error(`Missing Facebook credentials for "${key}". Set FACEBOOK_${upper}_TOKEN (Page Access Token) and FACEBOOK_${upper}_PAGE_ID.`);
   }
@@ -173,18 +174,31 @@ async function publishCarousel(key, imageUrls, caption = '') {
   return { success: true, post_id: result.id, caption, image_count: imageUrls.length };
 }
 
+// Instagram login tokens can't read DMs: every thread comes back filtered out (2026-11-21). The account's
+// Facebook Page token can, so DMs go through the Page whenever it has one (2026-12-07).
+function dmRoute(key) {
+  try {
+    const { accessToken, pageId } = getFacebookAccount(key);
+    return { call: facebookGraph, owner: pageId, accessToken };
+  } catch {
+    const { accessToken, userId } = getAccount(key);
+    return { call: graph, owner: userId, accessToken };
+  }
+}
+
 async function getConversations(key) {
-  const { accessToken, userId } = getAccount(key);
-  return graph(`/${userId}/conversations`, 'GET', {
+  const { call, owner, accessToken } = dmRoute(key);
+  return call(`/${owner}/conversations`, 'GET', {
     platform: 'instagram',
-    fields: 'id,participants,updated_time,message_count',
+    limit: 25,
+    fields: 'id,participants,updated_time,message_count,messages.limit(3){from,message,created_time}',
     access_token: accessToken,
   });
 }
 
 async function getMessages(key, conversationId) {
-  const { accessToken } = getAccount(key);
-  return graph(`/${conversationId}`, 'GET', {
+  const { call, accessToken } = dmRoute(key);
+  return call(`/${conversationId}`, 'GET', {
     fields: 'messages{id,message,from,created_time,attachments}',
     access_token: accessToken,
   });
