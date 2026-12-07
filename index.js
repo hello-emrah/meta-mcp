@@ -143,6 +143,8 @@ async function publishPhoto(key, imageUrl, caption = '') {
     caption,
     access_token: accessToken,
   });
+  // photos process too, and publishing before FINISHED fails with "Media ID is not available" (2026-12-07)
+  await waitForContainer(container.id, accessToken);
   const result = await graph(`/${userId}/media_publish`, 'POST', {
     creation_id: container.id,
     access_token: accessToken,
@@ -167,6 +169,7 @@ async function publishCarousel(key, imageUrls, caption = '') {
     caption,
     access_token: accessToken,
   });
+  await waitForContainer(carousel.id, accessToken);
   const result = await graph(`/${userId}/media_publish`, 'POST', {
     creation_id: carousel.id,
     access_token: accessToken,
@@ -298,7 +301,7 @@ async function publishStory(key, { imageUrl, videoUrl }) {
   if (imageUrl) params.image_url = imageUrl;
   if (videoUrl) params.video_url = videoUrl;
   const container = await graph(`/${userId}/media`, 'POST', params);
-  if (videoUrl) await waitForContainer(container.id, accessToken);
+  await waitForContainer(container.id, accessToken);
   const result = await graph(`/${userId}/media_publish`, 'POST', {
     creation_id: container.id,
     access_token: accessToken,
